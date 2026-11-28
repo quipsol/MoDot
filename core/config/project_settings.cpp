@@ -679,13 +679,10 @@ bool ProjectSettings::_load_resource_pack(const String &p_pack, bool p_replace_f
 		return false;
 	}
 
-	if (!p_main_pack && !using_datapack && !OS::get_singleton()->get_resource_dir().is_empty()) {
+	if (!p_main_pack) {
 		// Add the project's resource file system to PackedData so directory access keeps working when
 		// the game is running without a main pack, like in the editor or on Android.
-		PackedData::get_singleton()->add_pack_source(memnew(PackedSourceDirectory));
-		PackedData::get_singleton()->add_pack("res://", false, 0);
-		DirAccess::make_default<DirAccessPack>(DirAccess::ACCESS_RESOURCES);
-		using_datapack = true;
+		use_pack_dir_access_for_resources();
 	}
 
 	bool ok = PackedData::get_singleton()->add_pack(p_pack, p_replace_files, p_offset) == OK;
@@ -708,6 +705,20 @@ bool ProjectSettings::_load_resource_pack(const String &p_pack, bool p_replace_f
 	}
 
 	return true;
+}
+
+// Makes directory access to res:// go through PackedData (DirAccessPack), with the project's own files added as a pack
+// source so they stay visible. Godot does this when the first pack is loaded (see above). MoDot also does it right after
+// mounting read-only packs in a project run (see Main::setup()): file access already finds the mounted packs' files,
+// but without this, their folders (e.g. a game's res://localization/) can't be listed until a mod loads a pack.
+void ProjectSettings::use_pack_dir_access_for_resources() {
+	if (using_datapack || OS::get_singleton()->get_resource_dir().is_empty()) {
+		return;
+	}
+	PackedData::get_singleton()->add_pack_source(memnew(PackedSourceDirectory));
+	PackedData::get_singleton()->add_pack("res://", false, 0);
+	DirAccess::make_default<DirAccessPack>(DirAccess::ACCESS_RESOURCES);
+	using_datapack = true;
 }
 
 void ProjectSettings::_convert_to_last_version(int p_from_version) {
