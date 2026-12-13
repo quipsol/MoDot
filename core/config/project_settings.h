@@ -214,6 +214,7 @@ public:
 	Variant get_setting_with_override_and_custom_features(const StringName &p_name, const Vector<String> &p_features) const;
 
 	bool is_using_datapack() const;
+	void use_pack_dir_access_for_resources(); // MoDot, see the definition.
 	bool is_project_loaded() const;
 
 	bool has_custom_feature(const String &p_feature) const;

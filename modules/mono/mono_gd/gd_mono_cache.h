@@ -108,6 +108,7 @@ struct ManagedCallbacks {
 	using FuncDebuggingUtils_GetCurrentStackInfo = void(GD_CLR_STDCALL *)(Vector<ScriptLanguage::StackInfo> *);
 	using FuncDisposablesTracker_OnGodotShuttingDown = void(GD_CLR_STDCALL *)();
 	using FuncGD_OnCoreApiAssemblyLoaded = void(GD_CLR_STDCALL *)(bool);
+	using FuncScriptManagerBridge_GetScriptPathAssemblyName = void(GD_CLR_STDCALL *)(const String *, String *);
 
 	FuncSignalAwaiter_SignalCallback SignalAwaiter_SignalCallback;
 	FuncDelegateUtils_InvokeWithVariantArgs DelegateUtils_InvokeWithVariantArgs;
@@ -146,6 +147,8 @@ struct ManagedCallbacks {
 	FuncDebuggingUtils_GetCurrentStackInfo DebuggingUtils_GetCurrentStackInfo;
 	FuncDisposablesTracker_OnGodotShuttingDown DisposablesTracker_OnGodotShuttingDown;
 	FuncGD_OnCoreApiAssemblyLoaded GD_OnCoreApiAssemblyLoaded;
+	// MoDot: appended, the order must match ManagedCallbacks.cs.
+	FuncScriptManagerBridge_GetScriptPathAssemblyName ScriptManagerBridge_GetScriptPathAssemblyName;
 };
 
 extern ManagedCallbacks managed_callbacks;

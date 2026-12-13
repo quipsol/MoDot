@@ -11,13 +11,13 @@ using ICSharpCode.Decompiler.CSharp.Syntax;
 using ICSharpCode.Decompiler.CSharp.Transforms;
 using ICSharpCode.Decompiler.Metadata;
 using ICSharpCode.Decompiler.TypeSystem;
-using GodotTools.Internals;
 
 namespace GodotTools.Decompiler
 {
     /// <summary>
     /// MoDot: the code of a C# script from a read-only mounted pack, decompiled from the mounted assemblies
-    /// (editor/mounted_assemblies/paths and editor_only_paths). A game's pack only holds a blank placeholder for each C# file.
+    /// (editor/mounted_assemblies/paths and editor_only_paths). A game's pack only holds a blank placeholder for each C# file,
+    /// or no file at all.
     /// Only used when a script is opened in the script editor (never when it is loaded), and cached.
     /// <para>
     /// The file's types: the class with <c>[ScriptPath("res://...")]</c>, which Godot's source generator records for
@@ -81,25 +81,23 @@ namespace GodotTools.Decompiler
                     ? "No assemblies are mounted (editor/mounted_assemblies/paths and editor_only_paths)."
                     : "Mounted assemblies: " + string.Join(", ", assemblies.Select(a => System.IO.Path.GetFileName(a.Path))) + ".";
                 string problemText = problems.Count == 0 ? "" : "\n// Problems: " + string.Join("; ", problems) + ".";
-                return "// MoDot: the pack only holds a placeholder for this script, and none of the mounted assemblies has a type\n" +
+                return "// MoDot: no mounted pack contains this script's code, and none of the mounted assemblies has a type\n" +
                        $"// for it ([ScriptPath(\"{scriptPath}\")], or named like the file), so there is no code to show.\n" +
                        "// (A file can also have been left out of the game's build.)\n" +
                        $"// {mounted}{problemText}\n";
             }
 
+            // No progress dialog: scripts are often opened from a deferred call (e.g. the Inspector's script field), where
+            // Godot refuses one. Only the first decompile per assembly takes a moment, see GetDecompiler().
             string code;
-            using (var progress = new EditorProgress("modot_decompile_script", "Decompiling script...", 1))
+            try
             {
-                progress.Step($"Decompiling {System.IO.Path.GetFileName(scriptPath)}", 0);
-                try
-                {
-                    code = GetDecompiler(owner, showGenerated).DecompileTypesAsString(types);
-                }
-                catch (Exception e)
-                {
-                    return $"// MoDot: decompiling {System.IO.Path.GetFileName(scriptPath)} from {System.IO.Path.GetFileName(owner.Path)} failed:\n" +
-                           $"// {e.GetType().Name}: {e.Message}\n";
-                }
+                code = GetDecompiler(owner, showGenerated).DecompileTypesAsString(types);
+            }
+            catch (Exception e)
+            {
+                return $"// MoDot: decompiling {System.IO.Path.GetFileName(scriptPath)} from {System.IO.Path.GetFileName(owner.Path)} failed:\n" +
+                       $"// {e.GetType().Name}: {e.Message}\n";
             }
 
             var name = owner.Module.Metadata.GetAssemblyDefinition();
@@ -260,6 +258,10 @@ namespace GodotTools.Decompiler
             var existing = showGenerated ? assembly.DecompilerWithGeneratedMembers : assembly.Decompiler;
             if (existing != null)
                 return existing;
+
+            // Setting up the decompiler reads the whole assembly (and the ones it references), which can take a moment;
+            // after that, decompiling a class is quick.
+            GD.Print($"MoDot: decompiling from {System.IO.Path.GetFileName(assembly.Path)} for the first time. This might take a moment.");
 
             // The game's other assemblies (GodotSharp, 0Harmony, ...) are next to it.
             var resolver = new UniversalAssemblyResolver(assembly.Path, false, assembly.Module.DetectTargetFrameworkId());

@@ -100,6 +100,48 @@ static String _get_read_only_pack_csharp_source(const Ref<Script> &p_script) {
 }
 #endif
 
+#ifdef TOOLS_ENABLED
+// MoDot: the file name of the mounted assembly (editor/mounted_assemblies/paths, and editor_only_paths in the editor)
+// whose class is registered for this script path with [ScriptPath], e.g. "sts2.dll" for a game's script, or an empty
+// string. The project's own assembly never counts.
+static String _get_mounted_assembly_for_script_path(const String &p_path) {
+	if (!GDMonoCache::godot_api_cache_updated) {
+		return String();
+	}
+	String assembly_name;
+	GDMonoCache::managed_callbacks.ScriptManagerBridge_GetScriptPathAssemblyName(&p_path, &assembly_name);
+	if (assembly_name.is_empty()) {
+		return String();
+	}
+	Vector<String> mounted = Main::get_mounted_assembly_paths();
+	if (Engine::get_singleton()->is_editor_hint()) {
+		mounted.append_array(Main::get_editor_only_mounted_assembly_paths());
+	}
+	// Mounted assemblies are loaded from memory (they have no location), so they are matched by name.
+	for (const String &path : mounted) {
+		if (path.get_file().get_basename().nocasecmp_to(assembly_name) == 0) {
+			return path.get_file();
+		}
+	}
+	return String();
+}
+
+// MoDot: a game's C# script whose file is missing: packs exported without the (blank) .cs placeholders only have the
+// class in the game's assembly. Release builds never read a C# script's file, so the game works without them.
+static bool _is_missing_mounted_assembly_script(const String &p_path) {
+	return !FileAccess::exists(p_path) && !_get_mounted_assembly_for_script_path(p_path).is_empty();
+}
+
+// MoDot: for the script editor, the mounted assembly a C# script without a file comes from (see above).
+static String _get_missing_script_mounted_assembly(const Ref<Script> &p_script) {
+	Ref<CSharpScript> cs_script = p_script;
+	if (cs_script.is_null() || cs_script->get_path().is_empty() || FileAccess::exists(cs_script->get_path())) {
+		return String();
+	}
+	return _get_mounted_assembly_for_script_path(cs_script->get_path());
+}
+#endif
+
 CSharpLanguage *CSharpLanguage::singleton = nullptr;
 
 GDExtensionInstanceBindingCallbacks CSharpLanguage::_instance_binding_callbacks = {
@@ -1116,6 +1158,7 @@ void CSharpLanguage::_editor_init_callback() {
 	get_singleton()->godotsharp_editor = godotsharp_editor;
 
 	ScriptEditor::register_read_only_pack_source_function(&_get_read_only_pack_csharp_source);
+	ScriptEditor::register_read_only_script_origin_function(&_get_missing_script_mounted_assembly);
 }
 #endif
 
@@ -2873,8 +2916,16 @@ Ref<Resource> ResourceFormatLoaderCSharpScript::load(const String &p_path, const
 	}
 
 #ifdef DEBUG_ENABLED
-	Error err = scr->load_source_code(real_path);
-	ERR_FAIL_COND_V_MSG(err != OK, Ref<Resource>(), "Cannot load C# script file '" + real_path + "'.");
+	bool read_source = true;
+#ifdef TOOLS_ENABLED
+	// MoDot: a game's script without its file in the mounted pack keeps an empty source, as in a release build, which
+	// doesn't read the file at all. Missing files of the project's own scripts still fail below.
+	read_source = !_is_missing_mounted_assembly_script(real_path);
+#endif
+	if (read_source) {
+		Error err = scr->load_source_code(real_path);
+		ERR_FAIL_COND_V_MSG(err != OK, Ref<Resource>(), "Cannot load C# script file '" + real_path + "'.");
+	}
 #endif // DEBUG_ENABLED
 
 	// Only one instance of a C# script is allowed to exist.

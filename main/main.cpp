@@ -2315,6 +2315,11 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 
 		if (!project_manager) {
 			packed_data->mount_configured_read_only_packs();
+			// In the project run, list res:// folders through the packs too, as an exported game with its main pack
+			// does (the editor handles mounted packs in its own file system).
+			if (!editor && packed_data->has_read_only_mounts()) {
+				globals->use_pack_dir_access_for_resources();
+			}
 		}
 	}
 	{
