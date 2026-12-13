@@ -45,6 +45,8 @@ namespace Godot.Bridge
         public delegate* unmanaged<void*, void> DebuggingUtils_GetCurrentStackInfo;
         public delegate* unmanaged<void> DisposablesTracker_OnGodotShuttingDown;
         public delegate* unmanaged<godot_bool, void> GD_OnCoreApiAssemblyLoaded;
+        // MoDot: appended, the order must match ManagedCallbacks in gd_mono_cache.h.
+        public delegate* unmanaged<godot_string*, godot_string*, void> ScriptManagerBridge_GetScriptPathAssemblyName;
         // @formatter:on
 
         public static ManagedCallbacks Create()
@@ -89,6 +91,7 @@ namespace Godot.Bridge
                 DebuggingUtils_GetCurrentStackInfo = &DebuggingUtils.GetCurrentStackInfo,
                 DisposablesTracker_OnGodotShuttingDown = &DisposablesTracker.OnGodotShuttingDown,
                 GD_OnCoreApiAssemblyLoaded = &GD.OnCoreApiAssemblyLoaded,
+                ScriptManagerBridge_GetScriptPathAssemblyName = &ScriptManagerBridge.GetScriptPathAssemblyName,
                 // @formatter:on
             };
         }

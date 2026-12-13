@@ -458,6 +458,29 @@ namespace Godot.Bridge
             return true;
         }
 
+        // MoDot: the name of the assembly whose type is registered for the script path (e.g. "sts2" for a game's script
+        // from a mounted assembly), or an empty string.
+        [UnmanagedCallersOnly]
+        internal static unsafe void GetScriptPathAssemblyName(godot_string* scriptPath, godot_string* outAssemblyName)
+        {
+            try
+            {
+                string scriptPathStr = Marshaling.ConvertStringToManaged(*scriptPath);
+                if (!_pathTypeBiMap.TryGetScriptType(scriptPathStr, out Type? scriptType))
+                {
+                    *outAssemblyName = default;
+                    return;
+                }
+
+                *outAssemblyName = Marshaling.ConvertStringToNative(scriptType.Assembly.GetName().Name);
+            }
+            catch (Exception e)
+            {
+                ExceptionUtils.LogException(e);
+                *outAssemblyName = default;
+            }
+        }
+
         [UnmanagedCallersOnly]
         internal static unsafe void GetOrCreateScriptBridgeForPath(godot_string* scriptPath, godot_ref* outScript)
         {

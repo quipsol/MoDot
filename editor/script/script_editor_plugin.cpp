@@ -2531,14 +2531,9 @@ bool ScriptEditor::edit(const Ref<Resource> &p_resource, int p_line, int p_col, 
 
 	// MoDot: a script from a read-only mounted pack is only shown, read-only, and always here: an external editor can't
 	// open a file that only exists in a pack.
-	// Exported packs often only hold a script's .remap (e.g. GDScript compiled to .gdc).
-	String read_only_pack;
-	if (scr.is_valid() && !scr->is_built_in() && PackedData::get_singleton()) {
-		read_only_pack = PackedData::get_singleton()->get_pack_shadowed_by_writing(scr->get_path());
-		if (read_only_pack.is_empty()) {
-			read_only_pack = PackedData::get_singleton()->get_pack_shadowed_by_writing(scr->get_path() + ".remap");
-		}
-	}
+	// The same goes for a game's script that has no file at all, only a class in a mounted assembly.
+	bool read_only_from_pack = false;
+	const String read_only_pack = _get_read_only_script_origin(scr, read_only_from_pack);
 	const bool read_only_pack_script = !read_only_pack.is_empty();
 
 	// Don't open dominant script if using an external editor.
@@ -2767,8 +2762,12 @@ bool ScriptEditor::edit(const Ref<Resource> &p_resource, int p_line, int p_col, 
 			Label *notice = memnew(Label);
 			notice->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
 			notice->add_theme_color_override(SceneStringName(font_color), get_theme_color(SNAME("warning_color"), EditorStringName(Editor)));
-			if (substituted_source) {
+			if (substituted_source && read_only_from_pack) {
 				notice->set_text(vformat(TTR("Read-only: decompiled code of this script, from the project's mounted assemblies (the mounted pack \"%s\" only holds a placeholder)."), read_only_pack.get_file()));
+			} else if (substituted_source) {
+				notice->set_text(vformat(TTR("Read-only: decompiled code of this script, from the mounted assembly \"%s\" (no mounted pack contains its file)."), read_only_pack));
+			} else if (!read_only_from_pack) {
+				notice->set_text(vformat(TTR("Read-only: this script's class comes from the mounted assembly \"%s\"; no mounted pack contains its file."), read_only_pack));
 			} else if (scr->get_source_code().strip_edges().is_empty()) {
 				notice->set_text(vformat(TTR("Read-only: this script comes from the mounted pack \"%s\", which doesn't contain its source code (e.g. only a compiled version)."), read_only_pack.get_file()));
 			} else {
@@ -2855,8 +2854,10 @@ void ScriptEditor::save_all_scripts() {
 		// Scripts from a read-only mounted pack can't be saved. The cleanups below would mark them as changed
 		// (and then fail to save them) without any edit by the user, so they are skipped; real edits still try to save.
 		Ref<Resource> se_res = se->get_edited_resource();
-		const bool read_only_pack_script = se_res.is_valid() && !se_res->is_built_in() && PackedData::get_singleton() &&
-				PackedData::get_singleton()->is_read_only_path(se_res->get_path());
+		bool from_pack = false;
+		const bool read_only_pack_script = (se_res.is_valid() && !se_res->is_built_in() && PackedData::get_singleton() &&
+													PackedData::get_singleton()->is_read_only_path(se_res->get_path())) ||
+				!_get_read_only_script_origin(se_res, from_pack).is_empty();
 
 		if (convert_indent_on_save && !read_only_pack_script) {
 			se->convert_indent();
@@ -4060,6 +4061,42 @@ void ScriptEditor::register_read_only_pack_source_function(ReadOnlyPackSourceFun
 	if (!read_only_pack_source_funcs.has(p_func)) {
 		read_only_pack_source_funcs.push_back(p_func);
 	}
+}
+
+Vector<ReadOnlyScriptOriginFunc> ScriptEditor::read_only_script_origin_funcs;
+
+void ScriptEditor::register_read_only_script_origin_function(ReadOnlyScriptOriginFunc p_func) {
+	if (!read_only_script_origin_funcs.has(p_func)) {
+		read_only_script_origin_funcs.push_back(p_func);
+	}
+}
+
+// MoDot: where a read-only script comes from, or an empty string for a script of the project: the read-only mounted pack
+// that holds it (its file or, e.g. for GDScript compiled to .gdc, only its .remap), or, for a script without any file,
+// what a registered function names (e.g. the mounted assembly with a game's C# class). r_from_pack tells which.
+String ScriptEditor::_get_read_only_script_origin(const Ref<Script> &p_script, bool &r_from_pack) {
+	r_from_pack = false;
+	if (p_script.is_null() || p_script->is_built_in() || p_script->get_path().is_empty()) {
+		return String();
+	}
+	const String path = p_script->get_path();
+	if (PackedData::get_singleton()) {
+		String pack = PackedData::get_singleton()->get_pack_shadowed_by_writing(path);
+		if (pack.is_empty()) {
+			pack = PackedData::get_singleton()->get_pack_shadowed_by_writing(path + ".remap");
+		}
+		if (!pack.is_empty()) {
+			r_from_pack = true;
+			return pack;
+		}
+	}
+	for (ReadOnlyScriptOriginFunc func : read_only_script_origin_funcs) {
+		const String origin = func(p_script);
+		if (!origin.is_empty()) {
+			return origin;
+		}
+	}
+	return String();
 }
 
 void ScriptEditor::_script_changed() {
