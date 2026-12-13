@@ -113,7 +113,8 @@ jobs:
           target: accesskit-c-0.17.0/accesskit_c.zip
 
       - name: Extract pre-built AccessKit
-        run: unzip -o accesskit-c-0.17.0/accesskit_c.zip
+        # Expand-Archive like the ANGLE step: newer Windows runner images no longer have unzip on PATH.
+        run: Expand-Archive -Force accesskit-c-0.17.0/accesskit_c.zip ${{ github.workspace }}/
 
       - name: Compilation
         run: scons platform=windows ${{ env.SCONS_FLAGS }} d3d12=yes "angle_libs=${{ github.workspace }}/" "cache_path=${{ github.workspace }}/.scons_cache/" redirect_build_objects=no
