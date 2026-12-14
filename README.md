@@ -59,7 +59,7 @@ assets available read-only, run the game with your mod straight from the editor,
 
 ## Download
 
-Prebuilt editors are on the [Releases](https://github.com/quipsol/godot_4.5.1_sts2_modding/releases) page.
+Prebuilt editors are on the [Releases](https://github.com/quipsol/MoDot/releases) page.
 Download the zip for your platform and extract it anywhere.
 
 | Platform | File | Status |
